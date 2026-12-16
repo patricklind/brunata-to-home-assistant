@@ -5,6 +5,24 @@ releases use `vX.Y.Z-beta.N` and are published as GitHub prereleases.
 
 ## Unreleased
 
+## 1.0.41 - 2026-12-16
+
+### Changed
+
+- Updated the compatibility workflow to test Home Assistant 2026.12.2 on Python
+  3.14 alongside the previously supported 2026.11.0b1.
+- Renamed the beta-only workflow and tests to cover both stable and beta cores;
+  release publication requires both versions to pass.
+- Extended the real-core checks to verify cumulative kWh sensor metadata and
+  weekly reports using meter readings and history.
+- Included runtime and compatibility test directories in CI push triggers.
+
+### Verification limitations
+
+- Full config-entry smoke tests remain pinned to the minimum supported core.
+  Current-core API tests mock the Brunata response; live account authentication
+  and browser rendering require verification in a Home Assistant installation.
+
 ## 1.0.40 - 2026-10-31
 
 ### Changed

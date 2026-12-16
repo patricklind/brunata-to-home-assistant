@@ -1,0 +1,32 @@
+name: Home Assistant compatibility
+
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches: [main, master]
+    paths:
+      - custom_components/**
+      - compatibility_tests/**
+      - .github/workflows/home-assistant-compatibility.yml
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: Home Assistant ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["2026.11.0b1", "2026.12.2"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.14"
+      - name: Install the exact Home Assistant core
+        run: python -m pip install homeassistant==${{ matrix.version }}
+      - name: Verify core API compatibility
+        run: python -m unittest discover -s compatibility_tests -v

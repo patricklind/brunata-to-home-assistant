@@ -18,6 +18,8 @@ on:
       - "README.md"
       - "fetch_brunata_data.py"
       - "tests/**"
+      - "ha_tests/**"
+      - "compatibility_tests/**"
 
 env:
   DEFAULT_PYTHON: 3.12

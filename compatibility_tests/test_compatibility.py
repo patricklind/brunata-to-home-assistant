@@ -1,7 +1,8 @@
-"""Exercise beta core APIs without depending on the stable-only pytest harness."""
+"""Exercise current core APIs independently of the minimum-version pytest harness."""
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from pathlib import Path
 import tempfile
 from types import MappingProxyType, SimpleNamespace
@@ -24,10 +25,11 @@ from custom_components.brunata_online.services import (
     async_setup_services,
     async_unload_services,
 )
+from custom_components.brunata_online.sensor import BrunataAggregateHeatingEnergySensor
 
 
-class BetaCompatibilityTests(unittest.IsolatedAsyncioTestCase):
-    """Use real beta schemas, services, config entries, and HTTP routes."""
+class CoreCompatibilityTests(unittest.IsolatedAsyncioTestCase):
+    """Use real core schemas, services, config entries, and HTTP routes."""
 
     async def asyncSetUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -100,16 +102,53 @@ class BetaCompatibilityTests(unittest.IsolatedAsyncioTestCase):
             version=2,
         )
         client = SimpleNamespace(
-            async_fetch_data=AsyncMock(return_value={"meters": []})
+            async_fetch_data=AsyncMock(
+                return_value={
+                    "meters": [
+                        {
+                            "meter": {
+                                "meterId": "heat-1",
+                                "allocationUnit": "O",
+                                "unit": "4",
+                            },
+                            "reading": {"value": 120},
+                        }
+                    ],
+                    "meter_history_30d": {
+                        "heat-1|||O": [
+                            {
+                                "date": (
+                                    date.today() - timedelta(days=days)
+                                ).isoformat(),
+                                "value": value,
+                            }
+                            for days, value in ((14, 100), (7, 108), (0, 120))
+                        ]
+                    },
+                }
+            )
         )
         coordinator = BrunataDataCoordinator(self.hass, client, entry)
         self.assertIs(coordinator.config_entry, entry)
         await coordinator.async_refresh()
         self.assertTrue(coordinator.last_update_success)
-        self.assertEqual(coordinator.data, {"meters": []})
+        sensor = BrunataAggregateHeatingEnergySensor(coordinator)
+        self.assertTrue(sensor.available)
+        self.assertEqual(sensor.native_value, 120)
+        self.assertEqual(sensor.native_unit_of_measurement, "kWh")
+        self.assertEqual(sensor.state_class, "total_increasing")
+        self.hass.data["brunata_online"] = {entry.entry_id: coordinator}
+        await async_setup_services(self.hass)
+        response = await self.hass.services.async_call(
+            "brunata_online", "generate_report", {}, blocking=True, return_response=True
+        )
+        report = response["accounts"][0]["meters"][0]
+        self.assertEqual(report["status"], "complete")
+        self.assertEqual(report["current"], 12)
+        self.assertEqual(report["previous"], 8)
         await coordinator.async_shutdown()
 
-    async def test_panel_static_assets_register_with_beta_http_server(self):
+    async def test_panel_static_assets_register_with_core_http_server(self):
         from homeassistant.components.http import HomeAssistantHTTP
         from homeassistant.components.http.cors import setup_cors
 
