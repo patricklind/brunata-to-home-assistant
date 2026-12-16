@@ -53,6 +53,7 @@ AUTH_REQUEST_TIMEOUT: tuple[int, int] = (30, 90)
 AUTH_MAX_ATTEMPTS = 3
 HISTORY_DAYS_BACK = 62
 HISTORY_REFRESH_INTERVAL = timedelta(hours=12)
+HISTORY_FETCH_TIMEOUT = 45
 MAX_HISTORY_PARALLEL_REQUESTS = 4
 MAX_METER_PARALLEL_REQUESTS = 4
 
@@ -117,9 +118,8 @@ class BrunataOnlineClient:
             "disabled": False,
         }
         try:
-            meter_history_30d, meter_history_meta = await asyncio.wait_for(
-                self._get_meter_history_30d(filtered),
-                timeout=45,
+            meter_history_30d, meter_history_meta = await self._get_meter_history_30d(
+                filtered
             )
         except (TimeoutError, asyncio.TimeoutError):
             meter_history_meta.update(
@@ -129,6 +129,10 @@ class BrunataOnlineClient:
             meter_history_meta.update(
                 {"error": type(err).__name__, "reason": "history_fetch_failed"}
             )
+
+        if meter_history_meta.get("reason") and self._history_cache:
+            meter_history_30d = self._history_cache
+            meter_history_meta.update({"cached": True, "stale_cache": True})
 
         self._apply_history_fallbacks(filtered, meter_history_30d)
 
@@ -304,7 +308,8 @@ class BrunataOnlineClient:
             dismounted_date = _to_date(meter.get("dismountedDate"))
             if dismounted_date is not None and dismounted_date <= now_utc.date():
                 day_values.append(dismounted_date)
-        day_values = sorted(set(day_values))
+        # Fetch recent readings first so a partial refresh still draws a useful graph.
+        day_values = sorted(set(day_values), reverse=True)
         startdate_suffixes = self._history_startdate_suffixes()
         semaphore = asyncio.Semaphore(MAX_HISTORY_PARALLEL_REQUESTS)
 
@@ -328,11 +333,26 @@ class BrunataOnlineClient:
                         return day_value.isoformat(), rows
                 return day_value.isoformat(), None
 
-        day_results = await asyncio.gather(*(_fetch_day(day) for day in day_values))
+        day_results: list[tuple[str, list[dict[str, Any]] | None]] = []
+
+        async def collect_day(day: date) -> None:
+            day_results.append(await _fetch_day(day))
+
+        timed_out = False
+        try:
+            # Keep completed days when a slow request exhausts the total budget.
+            await asyncio.wait_for(
+                asyncio.gather(*(collect_day(day) for day in day_values)),
+                timeout=HISTORY_FETCH_TIMEOUT,
+            )
+        except TimeoutError:
+            timed_out = True
+
+        day_results.sort(key=lambda result: result[0])
 
         meter_daily: dict[str, dict[str, dict[str, Any]]] = {}
         successful_days = 0
-        failed_days = 0
+        failed_days = len(day_values) - len(day_results)
 
         for day_iso, rows in day_results:
             if rows is None:
@@ -351,8 +371,14 @@ class BrunataOnlineClient:
                 value = _to_float(reading.get("value"))
                 if value is None:
                     continue
-                meter_daily.setdefault(meter_key, {})[day_iso] = {
-                    "date": day_iso,
+                reading_day = _to_date(reading.get("readingDate"))
+                if reading_day is None or reading_day > now_utc.date():
+                    continue
+                # The API returns the first reading on/after startdate. Store
+                # its actual date rather than inventing a reading for each query.
+                reading_day_iso = reading_day.isoformat()
+                meter_daily.setdefault(meter_key, {})[reading_day_iso] = {
+                    "date": reading_day_iso,
                     "value": value,
                     "reading_date": reading.get("readingDate"),
                 }
@@ -370,6 +396,7 @@ class BrunataOnlineClient:
                 "requested_days": len(day_values),
                 "successful_days": 0,
                 "failed_days": len(day_values),
+                "timeout": timed_out,
             }
 
         history: dict[str, list[dict[str, Any]]] = {}
@@ -402,7 +429,9 @@ class BrunataOnlineClient:
             history.setdefault(meter_key, [])
 
         self._history_cache = history
-        self._history_updated_at = now_utc
+        # A partial response should retry on the next hourly update, rather
+        # than hiding missing days behind the twelve-hour fresh-cache window.
+        self._history_updated_at = now_utc if not failed_days else None
 
         return history, {
             "days_back": HISTORY_DAYS_BACK,
@@ -411,6 +440,7 @@ class BrunataOnlineClient:
             "requested_days": len(day_values),
             "successful_days": successful_days,
             "failed_days": failed_days,
+            "timeout": timed_out,
         }
 
     async def _api_get_json(

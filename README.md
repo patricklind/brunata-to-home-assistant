@@ -21,7 +21,7 @@
 
 `brunata_online` is a Home Assistant custom integration that authenticates against Brunata Online and creates water/heating meter sensors from `online.brunata.com`.
 
-Current integration release: **v1.0.41**. The integration declares Home
+Current integration release: **v1.0.42**. The integration declares Home
 Assistant **2024.6.0 or newer** as its minimum supported version.
 
 Compatibility checks cover Home Assistant **2026.12.2** and the previously
@@ -174,6 +174,7 @@ WebSocket data command require a Home Assistant administrator account.
 | Period            | 7 or 30 days               | 30 days | Uses calendar dates, not a fixed number of samples |
 | Display precision | 0–3 decimals               | 2       | Applies only to panel formatting                   |
 | Currency          | Three-letter code          | EUR     | Used for estimated costs                           |
+| Water unit        | m³ or L                    | m³      | Panel display and panel CSV; 1 m³ = 1,000 L        |
 | Water price       | Non-negative price per m³  | 0       | Applies to cold and hot water measured in m³       |
 | Heating price     | Non-negative price per kWh | 0       | Never applied to radiator allocation units         |
 | Water budget      | Non-negative m³ per month  | 0       | Zero disables budget progress                      |
@@ -182,6 +183,9 @@ WebSocket data command require a Home Assistant administrator account.
 | Chart range       | 7, 14, or 30 days          | 30 days | Can be narrowed further with from/to dates         |
 
 Settings are validated and stored in Home Assistant's integration storage.
+Choose **Settings → Water unit → L (liter)** in the Brunata panel to display water
+readings, consumption, and budgets in litres. Water prices and budget inputs stay
+in m³, and Home Assistant sensor units and recorder statistics remain unchanged.
 Because the panel and settings command are administrator-only, an administrator
 must save changes. Existing browser-local settings from earlier releases are
 migrated once when the panel first loads. A price of `0` hides the corresponding
@@ -297,8 +301,11 @@ Output files:
 
 4. **No history/last N days values**
 
-   - Integration needs sufficient daily points.
-   - First refresh may expose empty `last N days` until history cache is filled.
+   - Press the panel's refresh button to request a new update from Brunata.
+   - Completed history responses and existing cached data are retained when
+     other requests time out; missing days are retried on the next update.
+   - Charts require at least two actual readings. Repeated API responses for
+     the same reading date count as one point, not multiple daily samples.
 
 5. **A water transmitter was replaced**
 

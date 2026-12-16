@@ -60,6 +60,14 @@ from custom_components.brunata_online import panel  # noqa: E402
 class PanelPayloadTests(unittest.TestCase):
     """Ensure raw coordinator data becomes chart-friendly panel data."""
 
+    def test_water_display_unit_is_validated(self) -> None:
+        self.assertEqual(
+            panel.normalize_panel_settings({"waterUnit": "L"})["waterUnit"], "L"
+        )
+        self.assertEqual(
+            panel.normalize_panel_settings({"waterUnit": "invalid"})["waterUnit"], "m³"
+        )
+
     def test_builds_meter_and_history_payload(self) -> None:
         meter = {
             "meterId": "meter-1",
@@ -155,6 +163,7 @@ class PanelPayloadTests(unittest.TestCase):
                 "heatingBudget": 0.0,
                 "reportPeriod": "week",
                 "chartDays": 30,
+                "waterUnit": "m³",
             },
         )
         self.assertEqual(
@@ -216,6 +225,7 @@ class PanelSettingsUpdateTests(unittest.IsolatedAsyncioTestCase):
             "heatingBudget": 0.0,
             "reportPeriod": "week",
             "chartDays": 30,
+            "waterUnit": "m³",
         }
         self.assertEqual(store.saved, expected)
         self.assertEqual(hass.data[panel.PANEL_SETTINGS_DATA], expected)

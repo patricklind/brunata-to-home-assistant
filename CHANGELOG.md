@@ -5,6 +5,25 @@ releases use `vX.Y.Z-beta.N` and are published as GitHub prereleases.
 
 ## Unreleased
 
+## 1.0.42 - 2026-12-16
+
+### Fixed
+
+- Keep completed history responses when the fetch budget expires, prioritize
+  recent days, and retry partial history on the next coordinator update.
+- Preserve cached history and missing-reading fallbacks when fetching fails.
+- Date historical points by the actual reading date and deduplicate repeated
+  responses, preventing invented daily samples and false zero-consumption reports.
+- Make the panel refresh button request a Brunata update before reloading data.
+
+### Added
+
+- Select m³ or litres in panel settings. Water totals, consumption, budget
+  displays, and panel CSV exports convert consistently; prices and budget inputs
+  remain per m³, and existing Home Assistant statistics keep their original units.
+- Regression checks for history timeouts, cache fallbacks, actual reading dates,
+  panel refresh, and litre conversion without changing estimated costs.
+
 ## 1.0.41 - 2026-12-16
 
 ### Changed
