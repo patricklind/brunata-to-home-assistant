@@ -23,6 +23,16 @@ async def test_entry_creates_energy_compatible_entities_and_actions(
         "meters": [
             {
                 "meter": {
+                    "meterId": "cold-1",
+                    "meterSequenceNo": "1",
+                    "meterNo": "43",
+                    "allocationUnit": "K",
+                    "unit": "8",
+                },
+                "reading": {"value": 1.25, "readingDate": "2026-08-28"},
+            },
+            {
+                "meter": {
                     "meterId": "heat-1",
                     "meterSequenceNo": "1",
                     "meterNo": "42",
@@ -32,7 +42,7 @@ async def test_entry_creates_energy_compatible_entities_and_actions(
                     "placement": "Living room",
                 },
                 "reading": {"value": 120, "readingDate": "2026-08-28"},
-            }
+            },
         ],
         "meter_history_30d": {
             "heat-1|1|42|O": [
@@ -67,6 +77,20 @@ async def test_entry_creates_energy_compatible_entities_and_actions(
     ]
     assert len(energy_states) == 1
     assert energy_states[0].attributes["unit_of_measurement"] == "kWh"
+    water_states = [
+        state
+        for state in hass.states.async_all("sensor")
+        if state.attributes.get("device_class") == "water"
+        and state.state not in {"unknown", "unavailable"}
+    ]
+    assert any(
+        state.attributes["unit_of_measurement"] == "L" and float(state.state) == 1250
+        for state in water_states
+    )
+    assert any(
+        state.attributes["unit_of_measurement"] == "m³" and float(state.state) == 1.25
+        for state in water_states
+    )
 
     response = await hass.services.async_call(
         DOMAIN,
@@ -75,7 +99,7 @@ async def test_entry_creates_energy_compatible_entities_and_actions(
         blocking=True,
         return_response=True,
     )
-    assert response["accounts"][0]["meters"][0]["current"] == 12.0
+    assert response["accounts"][0]["meters"][1]["current"] == 12.0
     assert response["accounts"][0]["title"] == "Home"
 
     # Real WebSocket validation catches incompatible schema markers after

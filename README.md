@@ -186,6 +186,12 @@ Settings are validated and stored in Home Assistant's integration storage.
 Choose **Settings → Water unit → L (liter)** in the Brunata panel to display water
 readings, consumption, and budgets in litres. Water prices and budget inputs stay
 in m³, and Home Assistant sensor units and recorder statistics remain unchanged.
+
+Separate **(litres)** sensors are also created automatically for each water meter,
+distributed estimate, aggregate water total, and rolling consumption sensor.
+They use **L**, convert 1 m³ to 1,000 L, and preserve unknown readings as unknown.
+Original m³ sensors and their history remain available. On the Water dashboard,
+select either the m³ or litre total for the same supply to avoid counting it twice.
 Because the panel and settings command are administrator-only, an administrator
 must save changes. Existing browser-local settings from earlier releases are
 migrated once when the panel first loads. A price of `0` hides the corresponding
