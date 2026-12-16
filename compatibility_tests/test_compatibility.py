@@ -25,7 +25,11 @@ from custom_components.brunata_online.services import (
     async_setup_services,
     async_unload_services,
 )
-from custom_components.brunata_online.sensor import BrunataAggregateHeatingEnergySensor
+from custom_components.brunata_online.sensor import (
+    BrunataAggregateHeatingEnergySensor,
+    BrunataWaterLitresSensor,
+    async_setup_entry as async_setup_sensors,
+)
 
 
 class CoreCompatibilityTests(unittest.IsolatedAsyncioTestCase):
@@ -146,6 +150,88 @@ class CoreCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["status"], "complete")
         self.assertEqual(report["current"], 12)
         self.assertEqual(report["previous"], 8)
+        await coordinator.async_shutdown()
+
+    async def test_water_sensors_have_separate_litre_entities(self):
+        entry = ConfigEntry(
+            data={},
+            discovery_keys=MappingProxyType({}),
+            domain="brunata_online",
+            minor_version=1,
+            options={},
+            source="user",
+            subentries_data=None,
+            title="Home",
+            unique_id=None,
+            version=2,
+        )
+        coordinator = BrunataDataCoordinator(self.hass, None, entry)
+        today = date.today()
+        rows = [
+            {
+                "meter": {
+                    "meterId": name,
+                    "meterSequenceNo": "1",
+                    "meterNo": name,
+                    "allocationUnit": medium,
+                    "unit": unit,
+                },
+                "reading": {"value": value, "readingDate": today.isoformat()},
+            }
+            for name, medium, unit, value in (
+                ("cold", "K", "8", 1.25),
+                ("hot", "W", "8", 0.75),
+                ("heat", "O", "4", 120),
+            )
+        ]
+        coordinator.data = {
+            "meters": rows,
+            "meter_history_30d": {
+                f"{name}|1|{name}|{medium}": [
+                    {
+                        "date": (today - timedelta(days=day)).isoformat(),
+                        "value": value - day / 1000,
+                    }
+                    for day in range(62, -1, -1)
+                ]
+                for name, medium, value in (("cold", "K", 1.25), ("hot", "W", 0.75))
+            },
+        }
+        self.hass.data["brunata_online"] = {entry.entry_id: coordinator}
+        entities = []
+        await async_setup_sensors(self.hass, entry, entities.extend)
+        litres = [
+            entity
+            for entity in entities
+            if isinstance(entity, BrunataWaterLitresSensor)
+        ]
+        self.assertTrue(litres)
+        for entity in litres:
+            self.assertEqual(entity.native_unit_of_measurement, "L")
+            self.assertEqual(entity.native_value, entity._source.native_value * 1000)
+            self.assertEqual(entity.device_info, entity._source.device_info)
+            self.assertEqual(entity.state_class, entity._source.state_class)
+        by_name = {entity.name: entity for entity in litres}
+        self.assertEqual(by_name["Cold water (litres)"].native_value, 1250)
+        self.assertEqual(by_name["Hot water (litres)"].native_value, 750)
+        self.assertEqual(by_name["Brunata Water total (litres)"].native_value, 2000)
+        self.assertAlmostEqual(
+            by_name["Brunata Water last 1 day (litres)"].native_value, 2
+        )
+        ids = [entity.unique_id for entity in entities]
+        self.assertEqual(len(ids), len(set(ids)))
+        count = len(entities)
+        coordinator.async_set_updated_data(coordinator.data)
+        self.assertEqual(len(entities), count)
+        # A missing source stays unknown; it must not become a zero-litre total.
+        rows[0]["reading"]["value"] = None
+        coordinator.data["meter_history_30d"] = {}
+        self.assertIsNone(by_name["Cold water (litres)"].native_value)
+        self.assertIsNone(by_name["Brunata Water total (litres)"].native_value)
+        rows[0]["reading"]["value"] = 0
+        self.assertEqual(by_name["Cold water (litres)"].native_value, 0)
+        coordinator.last_update_success = False
+        self.assertFalse(by_name["Cold water (litres)"].available)
         await coordinator.async_shutdown()
 
     async def test_panel_static_assets_register_with_core_http_server(self):

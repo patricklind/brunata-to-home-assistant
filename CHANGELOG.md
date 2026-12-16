@@ -21,6 +21,9 @@ releases use `vX.Y.Z-beta.N` and are published as GitHub prereleases.
 - Select m³ or litres in panel settings. Water totals, consumption, budget
   displays, and panel CSV exports convert consistently; prices and budget inputs
   remain per m³, and existing Home Assistant statistics keep their original units.
+- Separate litre sensors for water meter readings, distributed estimates,
+  aggregate totals, and rolling consumption. Original m³ entities retain their
+  identities and history, while litre entities share the same coordinator.
 - Regression checks for history timeouts, cache fallbacks, actual reading dates,
   panel refresh, and litre conversion without changing estimated costs.
 
