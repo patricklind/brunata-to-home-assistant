@@ -467,11 +467,60 @@ async def async_setup_entry(
             known_sensors.add(heating_token)
             new_entities.append(BrunataAggregateHeatingEnergySensor(coordinator))
 
+        # Additional entities keep existing m³ identities and recorder history
+        # intact while sharing the same coordinator and source calculations.
+        new_entities.extend(
+            BrunataWaterLitresSensor(coordinator, source)
+            for source in tuple(new_entities)
+            if source.native_unit_of_measurement == "m³"
+            and (
+                isinstance(source, _BrunataAggregateWaterBase)
+                or isinstance(source, BrunataMeterSensor)
+                and _is_water_medium(source._meter_medium)
+            )
+        )
+
         if new_entities:
             async_add_entities(new_entities)
 
     _add_new_entities()
     entry.async_on_unload(coordinator.async_add_listener(_add_new_entities))
+
+
+class BrunataWaterLitresSensor(CoordinatorEntity[BrunataDataCoordinator], SensorEntity):
+    """Expose a separate litre entity without changing its m³ source."""
+
+    _attr_has_entity_name = True
+    _attr_native_unit_of_measurement = "L"
+
+    def __init__(
+        self, coordinator: BrunataDataCoordinator, source: SensorEntity
+    ) -> None:
+        super().__init__(coordinator)
+        self._source = source
+        self._attr_unique_id = f"{source.unique_id}_litres"
+        self._attr_name = f"{source.name} (litres)"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._source.available
+
+    @property
+    def native_value(self):
+        value = self._source.native_value
+        return None if value is None else value * 1000
+
+    @property
+    def device_class(self) -> SensorDeviceClass | None:
+        return self._source.device_class
+
+    @property
+    def state_class(self) -> SensorStateClass | None:
+        return self._source.state_class
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return self._source.device_info
 
 
 class BrunataMeterSensor(CoordinatorEntity[BrunataDataCoordinator], SensorEntity):
