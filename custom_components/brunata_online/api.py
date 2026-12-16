@@ -203,7 +203,57 @@ class BrunataOnlineClient:
             )
             if auth_error is not None:
                 raise auth_error
-            raise BrunataConnectionError("No usable meter response from Brunata")
+
+            # Discovery uses a short deadline for each date candidate. When
+            # all fail, retry one transient failure with the normal API budget
+            # instead of making every setup attempt repeat only short requests.
+            recovery_date = next(
+                (
+                    startdate
+                    for startdate, _, error in results
+                    if isinstance(error, (TimeoutError, ClientError))
+                    and (
+                        not isinstance(error, ClientResponseError)
+                        or error.status in {500, 502, 503, 504}
+                    )
+                ),
+                None,
+            )
+            if recovery_date is not None:
+                try:
+                    rows = await self._api_get_json(
+                        "/consumer/meters",
+                        params={"startdate": recovery_date},
+                        timeout=REQUEST_TIMEOUT,
+                        max_attempts=1,
+                    )
+                    results.append((recovery_date, rows, None))
+                except BrunataAuthError:
+                    raise
+                except Exception as err:  # pylint: disable=broad-except
+                    results.append((recovery_date, None, err))
+
+            if not any(isinstance(rows, list) for _, rows, _ in results):
+                failures: dict[str, int] = {}
+                for _, rows, error in results:
+                    if isinstance(error, ClientResponseError):
+                        reason = f"HTTP {error.status}"
+                    elif isinstance(error, TimeoutError):
+                        reason = "timeout"
+                    elif error is not None:
+                        reason = type(error).__name__
+                    else:
+                        reason = f"unexpected {type(rows).__name__} response"
+                    failures[reason] = failures.get(reason, 0) + 1
+                # Provider bodies and exception messages can contain personal
+                # data; expose only statuses, exception types, and counts.
+                summary = ", ".join(
+                    f"{reason}: {count}" for reason, count in sorted(failures.items())
+                )
+                raise BrunataConnectionError(
+                    "No usable meter response from Brunata "
+                    f"({summary or 'no candidates'})"
+                )
 
         for startdate, rows, error in results:
             if error is not None:

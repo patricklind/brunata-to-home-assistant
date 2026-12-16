@@ -235,6 +235,83 @@ class HistoryCacheTests(unittest.IsolatedAsyncioTestCase):
 class CurrentMeterSelectionTests(unittest.IsolatedAsyncioTestCase):
     """Verify current values are selected independently for each meter."""
 
+    async def test_short_timeouts_get_one_normal_budget_recovery(self):
+        client = api.BrunataOnlineClient("user", "password", None)
+        client._build_date_candidates = lambda: ["2026-08-01", "2026-08-02"]
+        row = {"meter": {"meterId": "cold"}, "reading": {"value": 10}}
+        calls = []
+
+        async def fetch(path, params=None, **kwargs):
+            calls.append((params["startdate"], kwargs["timeout"]))
+            if kwargs["timeout"] is api.METER_REQUEST_TIMEOUT:
+                raise TimeoutError()
+            return [row]
+
+        client._api_get_json = fetch
+        _, rows, _ = await client._get_best_meter_rows()
+        self.assertEqual(rows, [row])
+        self.assertEqual(len(calls), 3)
+        self.assertIs(calls[-1][1], api.REQUEST_TIMEOUT)
+
+    async def test_failed_timeouts_report_the_cause(self):
+        client = api.BrunataOnlineClient("user", "password", None)
+        client._build_date_candidates = lambda: ["2026-08-01"]
+        client._api_get_json = AsyncMock(side_effect=TimeoutError())
+        with self.assertRaisesRegex(api.BrunataConnectionError, "timeout: 2"):
+            await client._get_best_meter_rows()
+
+    async def test_temporary_server_failure_can_recover(self):
+        client = api.BrunataOnlineClient("user", "password", None)
+        client._build_date_candidates = lambda: ["2026-08-01"]
+        error = api.ClientResponseError.__new__(api.ClientResponseError)
+        error.status = 503
+        error.message = "service temporarily unavailable"
+        error.request_info = types.SimpleNamespace(
+            real_url="https://online.brunata.com"
+        )
+        row = {"meter": {"meterId": "cold"}, "reading": {"value": 10}}
+        client._api_get_json = AsyncMock(side_effect=[error, [row]])
+        _, rows, _ = await client._get_best_meter_rows()
+        self.assertEqual(rows, [row])
+        self.assertEqual(client._api_get_json.await_count, 2)
+
+    async def test_forbidden_and_rate_limited_responses_are_not_retried(self):
+        for status in (403, 429):
+            with self.subTest(status=status):
+                client = api.BrunataOnlineClient("user", "password", None)
+                client._build_date_candidates = lambda: ["2026-08-01"]
+                error = api.ClientResponseError.__new__(api.ClientResponseError)
+                error.status = status
+                error.message = "sensitive provider message"
+                error.request_info = types.SimpleNamespace(
+                    real_url="https://private.example"
+                )
+                client._api_get_json = AsyncMock(side_effect=error)
+                with self.assertRaises(api.BrunataConnectionError) as caught:
+                    await client._get_best_meter_rows()
+                self.assertIn(f"HTTP {status}", str(caught.exception))
+                self.assertNotIn("sensitive", str(caught.exception))
+                self.assertNotIn("private.example", str(caught.exception))
+                self.assertEqual(client._api_get_json.await_count, 1)
+
+    async def test_healthy_meter_response_does_not_use_recovery_request(self):
+        client = api.BrunataOnlineClient("user", "password", None)
+        client._build_date_candidates = lambda: ["2026-08-01"]
+        row = {"meter": {"meterId": "cold"}, "reading": {"value": 10}}
+        client._api_get_json = AsyncMock(return_value=[row])
+        _, rows, _ = await client._get_best_meter_rows()
+        self.assertEqual(rows, [row])
+        self.assertEqual(client._api_get_json.await_count, 1)
+
+    async def test_recovery_auth_failure_still_requests_reauthentication(self):
+        client = api.BrunataOnlineClient("user", "password", None)
+        client._build_date_candidates = lambda: ["2026-08-01"]
+        client._api_get_json = AsyncMock(
+            side_effect=[TimeoutError(), api.BrunataAuthError("authentication failed")]
+        )
+        with self.assertRaises(api.BrunataAuthError):
+            await client._get_best_meter_rows()
+
     async def test_all_failed_meter_requests_raise_instead_of_returning_empty(self):
         client = api.BrunataOnlineClient("user", "password", None)
         client._build_date_candidates = lambda: ["2026-08-01", "2026-08-02"]
@@ -263,7 +340,9 @@ class CurrentMeterSelectionTests(unittest.IsolatedAsyncioTestCase):
             return {"error": "unexpected response"}
 
         client._api_get_json = invalid
-        with self.assertRaises(api.BrunataConnectionError):
+        with self.assertRaisesRegex(
+            api.BrunataConnectionError, "unexpected dict response"
+        ):
             await client._get_best_meter_rows()
 
     async def test_uses_newest_valid_reading_per_meter(self) -> None:

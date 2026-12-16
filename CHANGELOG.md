@@ -5,6 +5,26 @@ releases use `vX.Y.Z-beta.N` and are published as GitHub prereleases.
 
 ## Unreleased
 
+## 1.0.43 - 2026-12-16
+
+### Fixed
+
+- If every initial meter-date request fails with a timeout or transient network/
+  server error, retry one failed date using the normal 45-second API budget.
+  This recovery request runs only after discovery fails, and does not retry
+  forbidden or rate-limited responses.
+- Include HTTP status, timeout, exception-type, or unexpected-response counts in
+  the setup failure message. Provider bodies, URLs, and exception messages are
+  excluded from this summary.
+- Cover startup recovery, successful discovery without extra requests, continued
+  authentication failure handling, and safe failure summaries in regression tests.
+
+### Verification limitations
+
+- The reported live-account difference between v1.0.40 and v1.0.42 has not been
+  reproduced. Their meter discovery and authentication methods are identical;
+  this release adds bounded recovery and diagnostic detail for further testing.
+
 ## 1.0.42 - 2026-12-16
 
 ### Fixed
