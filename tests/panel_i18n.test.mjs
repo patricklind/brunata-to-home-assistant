@@ -120,6 +120,12 @@ test("normalizes persisted panel settings to safe supported values", () => {
       heatingBudget: 0,
       reportPeriod: "week",
       chartDays: 30,
+      waterUnit: "m³",
     },
   );
+});
+
+test("persists only supported water display units", () => {
+  assert.equal(normalizeSettings({ waterUnit: "L" }).waterUnit, "L");
+  assert.equal(normalizeSettings({ waterUnit: "invalid" }).waterUnit, "m³");
 });

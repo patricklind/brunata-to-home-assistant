@@ -1,3 +1,14 @@
+export function displayQuantity(value, unit, waterUnit) {
+  const litres = unit === "m³" && waterUnit === "L";
+  return {
+    value:
+      value === null || value === undefined
+        ? value
+        : value * (litres ? 1000 : 1),
+    unit: litres ? "L" : unit,
+  };
+}
+
 function validPoint(point) {
   return (
     point &&

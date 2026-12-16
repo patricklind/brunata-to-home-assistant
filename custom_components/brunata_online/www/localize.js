@@ -95,6 +95,7 @@ const ENGLISH = Object.freeze({
   year: "Year",
   chartRange: "Chart range",
   export: "Export CSV",
+  waterUnit: "Water unit",
 });
 
 const HA_KEYS = Object.freeze({
@@ -208,7 +209,13 @@ export function mediumLabel(language, medium) {
 }
 
 export function createTranslator(hass) {
-  return (key) => hass?.localize?.(HA_KEYS[key]) || ENGLISH[key] || key;
+  return (key) =>
+    (key === "waterUnit" && supportedLocale(getLocale(hass)) === "da"
+      ? "Vandenhed"
+      : null) ||
+    hass?.localize?.(HA_KEYS[key]) ||
+    ENGLISH[key] ||
+    key;
 }
 
 function number(value, fallback = 0) {
@@ -228,6 +235,7 @@ export function normalizeSettings(value = {}) {
     heatingPrice: Math.max(0, number(value.heatingPrice)),
     waterBudget: Math.max(0, number(value.waterBudget)),
     heatingBudget: Math.max(0, number(value.heatingBudget)),
+    waterUnit: value.waterUnit === "L" ? "L" : "m³",
     reportPeriod: ["week", "month", "year"].includes(value.reportPeriod)
       ? value.reportPeriod
       : "week",

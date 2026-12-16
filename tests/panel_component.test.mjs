@@ -58,3 +58,61 @@ test("reports do not present missing meter history as a complete total or budget
   assert.doesNotMatch(html, /<strong>18 m³/);
   assert.doesNotMatch(html, /<progress/);
 });
+
+test("manual refresh fetches Brunata data before loading the panel", async () => {
+  await import("../custom_components/brunata_online/www/brunata-panel.js");
+  const Panel = customElements.get("brunata-online-panel");
+  const panel = Object.create(Panel.prototype);
+  const calls = [];
+  panel._account = 0;
+  panel._data = { accounts: [{ entry_id: "home" }] };
+  panel._render = () => {};
+  panel._migrateLegacySettings = async () => {};
+  panel._hass = {
+    callWS: async (message) => {
+      calls.push(message);
+      return { accounts: [], settings: { waterUnit: "L" } };
+    },
+  };
+  await panel._load(false, true);
+  assert.deepEqual(calls, [
+    {
+      type: "call_service",
+      domain: "brunata_online",
+      service: "refresh",
+      service_data: { entry_id: "home" },
+    },
+    { type: "brunata_online/panel_data" },
+  ]);
+  assert.equal(panel._settings.waterUnit, "L");
+  assert.equal(panel._loading, false);
+});
+
+test("litre display keeps water costs based on cubic metres", async () => {
+  await import("../custom_components/brunata_online/www/brunata-panel.js");
+  const Panel = customElements.get("brunata-online-panel");
+  const panel = Object.create(Panel.prototype);
+  panel._hass = { language: "en" };
+  panel._settings = {
+    waterUnit: "L",
+    precision: 2,
+    waterPrice: 10,
+    currency: "EUR",
+  };
+  assert.equal(panel._format(0.125, "m³"), "125 L");
+  assert.equal(panel._format(10, "kWh"), "10 kWh");
+  assert.match(panel._cost(0.125, "cold_water", "m³"), /1.25/);
+});
+
+test("single reading is shown as insufficient history and litre option is selectable", async () => {
+  await import("../custom_components/brunata_online/www/brunata-panel.js");
+  const Panel = customElements.get("brunata-online-panel");
+  const panel = Object.create(Panel.prototype);
+  panel._t = (key) => key;
+  panel._points = () => [{ date: "2026-12-16", value: 1 }];
+  panel._settings = { waterUnit: "L", currency: "EUR" };
+  assert.match(panel._sparkline({}), /insufficientHistory/);
+  assert.doesNotMatch(panel._sparkline({}), /<svg/);
+  assert.match(panel._settingsView(), /name="waterUnit"/);
+  assert.match(panel._settingsView(), /value="L" selected/);
+});

@@ -6,6 +6,7 @@ import {
   comparison,
   consumptionDelta,
   csvCell,
+  displayQuantity,
   formatReadingDate,
   groupCompatibleMeters,
   periodPoints,
@@ -123,4 +124,21 @@ test("only prices compatible physical units", () => {
 test("formats date-only readings without timezone drift", () => {
   assert.equal(formatReadingDate("2026-08-27", "en-CA"), "2026-08-27");
   assert.equal(formatReadingDate("not-a-date", "en"), "");
+});
+
+test("litres convert water displays without changing canonical prices", () => {
+  assert.deepEqual(displayQuantity(1.25, "m³", "L"), {
+    value: 1250,
+    unit: "L",
+  });
+  assert.deepEqual(displayQuantity(1.25, "m³", "m³"), {
+    value: 1.25,
+    unit: "m³",
+  });
+  assert.deepEqual(displayQuantity(12, "kWh", "L"), { value: 12, unit: "kWh" });
+  assert.deepEqual(displayQuantity(null, "m³", "L"), {
+    value: null,
+    unit: "L",
+  });
+  assert.equal(unitPrice({ waterPrice: 10 }, "cold_water", "m³") * 1.25, 12.5);
 });

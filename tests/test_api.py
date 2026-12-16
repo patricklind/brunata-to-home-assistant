@@ -11,6 +11,7 @@ import sys
 import types
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).parents[1]
 
@@ -93,6 +94,66 @@ class CredentialPostUrlTests(unittest.TestCase):
 
 class HistoryCacheTests(unittest.IsolatedAsyncioTestCase):
     """Verify partial history refreshes do not erase valid cached totals."""
+
+    async def test_history_uses_actual_reading_date_and_deduplicates(self) -> None:
+        client = api.BrunataOnlineClient("user", "password", None)
+        today = datetime.now(timezone.utc).date().isoformat()
+        row = {
+            "meter": {"meterId": "one"},
+            "reading": {"value": 120, "readingDate": today},
+        }
+        client._api_get_json = AsyncMock(return_value=[row])
+        history, _ = await client._get_meter_history_30d([row])
+        points = history[client._meter_history_key(row)]
+        self.assertEqual(points, [{"date": today, "value": 120, "reading_date": today}])
+
+    async def test_history_timeout_preserves_completed_days(self) -> None:
+        client = api.BrunataOnlineClient("user", "password", None)
+        today = datetime.now(timezone.utc).date().isoformat()
+        row = {
+            "meter": {"meterId": "one"},
+            "reading": {"value": 120, "readingDate": today},
+        }
+        cancelled = asyncio.Event()
+        waiting = asyncio.Event()
+
+        async def fake_get_json(path, params=None, **kwargs):
+            if params["startdate"].startswith(today):
+                return [row]
+            try:
+                await waiting.wait()
+            finally:
+                cancelled.set()
+
+        client._api_get_json = fake_get_json
+        # Schedule today's request first so a completed response is present
+        # while the other days intentionally exceed the bounded fetch budget.
+        client._history_cache = {}
+        with patch.object(api, "HISTORY_DAYS_BACK", 1), patch.object(
+            api, "HISTORY_FETCH_TIMEOUT", 0.02
+        ):
+            history, metadata = await client._get_meter_history_30d([row])
+        self.assertEqual(history[client._meter_history_key(row)][0]["value"], 120)
+        self.assertTrue(metadata["timeout"])
+        self.assertEqual(metadata["failed_days"], 1)
+        self.assertTrue(cancelled.is_set())
+        self.assertIsNone(client._history_updated_at)
+
+    async def test_fetch_exception_publishes_cached_history_and_fallback(self) -> None:
+        for error in (TimeoutError(), RuntimeError("history unavailable")):
+            with self.subTest(error=type(error).__name__):
+                client = api.BrunataOnlineClient("user", "password", None)
+                row = {"meter": {"meterId": "one"}, "reading": {"value": None}}
+                key = client._meter_history_key(row)
+                client._history_cache = {key: [{"date": "2026-12-01", "value": 42}]}
+                client._ensure_access_token = AsyncMock()
+                client._api_get_json = AsyncMock(return_value={})
+                client._get_best_meter_rows = AsyncMock(return_value=(None, [row], []))
+                client._get_meter_history_30d = AsyncMock(side_effect=error)
+                payload = await client.async_fetch_data()
+                self.assertEqual(payload["meter_history_30d"], client._history_cache)
+                self.assertEqual(payload["meters"][0]["reading"]["value"], 42)
+                self.assertTrue(payload["meter_history_meta"]["stale_cache"])
 
     async def test_partial_refresh_merges_cached_days(self) -> None:
         client = api.BrunataOnlineClient("user", "password", None)

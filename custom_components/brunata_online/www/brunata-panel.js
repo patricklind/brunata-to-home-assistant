@@ -10,6 +10,7 @@ import {
   comparison,
   consumptionDelta,
   csvCell,
+  displayQuantity,
   formatReadingDate,
   groupCompatibleMeters,
   periodPoints,
@@ -76,11 +77,20 @@ class BrunataOnlinePanel extends HTMLElement {
     window.clearInterval(this._timer);
   }
 
-  async _load(silent = false) {
+  async _load(silent = false, refresh = false) {
     if (!this._hass || this._loading) return;
     this._loading = true;
     if (!silent) this._render();
     try {
+      if (refresh) {
+        const entryId = this._data?.accounts?.[this._account]?.entry_id;
+        await this._hass.callWS({
+          type: "call_service",
+          domain: "brunata_online",
+          service: "refresh",
+          service_data: entryId ? { entry_id: entryId } : {},
+        });
+      }
       this._data = await this._hass.callWS({
         type: "brunata_online/panel_data",
       });
@@ -152,6 +162,7 @@ class BrunataOnlinePanel extends HTMLElement {
 
   _format(value, unit, digits = this._settings.precision) {
     if (value === null || value === undefined) return "–";
+    ({ value, unit } = displayQuantity(value, unit, this._settings.waterUnit));
     return `${new Intl.NumberFormat(getLocale(this._hass), {
       maximumFractionDigits: digits,
     }).format(value)} ${unit}`;
@@ -245,8 +256,19 @@ class BrunataOnlinePanel extends HTMLElement {
     const lines = ["meter,medium,unit,date,value"];
     for (const meter of meters) {
       for (const point of meter.history || []) {
+        const displayed = displayQuantity(
+          point.value,
+          meter.unit,
+          this._settings.waterUnit,
+        );
         lines.push(
-          [meter.name, meter.medium, meter.unit, point.date, point.value]
+          [
+            meter.name,
+            meter.medium,
+            displayed.unit,
+            point.date,
+            displayed.value,
+          ]
             .map(csvCell)
             .join(","),
         );
@@ -264,7 +286,7 @@ class BrunataOnlinePanel extends HTMLElement {
   _sparkline(meter, color) {
     const points = this._points(meter);
     if (points.length < 2)
-      return `<div class="no-chart">${this._t("noData")}</div>`;
+      return `<div class="no-chart">${this._t(points.length ? "insufficientHistory" : "noData")}</div>`;
     const values = points.map((point) => point.value);
     const min = Math.min(...values);
     const max = Math.max(...values);
@@ -292,7 +314,7 @@ class BrunataOnlinePanel extends HTMLElement {
         const medium = selected[0].medium;
         const [icon, color] = MEDIA[medium];
         const unit = selected[0].unit;
-        const label = `${this._medium(medium)} (${unit})`;
+        const label = `${this._medium(medium)} (${displayQuantity(0, unit, this._settings.waterUnit).unit})`;
         const deltas = selected
           .map((meter) => this._delta(meter))
           .filter((value) => value !== null);
@@ -424,6 +446,10 @@ class BrunataOnlinePanel extends HTMLElement {
       )}</span><input name="currency" maxlength="3" value="${escapeHtml(
         s.currency,
       )}"></label>
+      <label><span>${this._t("waterUnit")}</span><select name="waterUnit">
+        <option value="m³" ${s.waterUnit === "m³" ? "selected" : ""}>m³</option>
+        <option value="L" ${s.waterUnit === "L" ? "selected" : ""}>L (liter)</option>
+      </select></label>
       <label><span>${this._medium("cold_water")} · ${this._t(
         "price",
       )} / m³</span><input name="waterPrice" type="number" min="0" step="0.01" value="${
@@ -555,7 +581,7 @@ class BrunataOnlinePanel extends HTMLElement {
     );
     this.shadowRoot
       .querySelector(".refresh")
-      ?.addEventListener("click", () => this._load());
+      ?.addEventListener("click", () => this._load(false, true));
     this.shadowRoot
       .querySelector(".actions select")
       ?.addEventListener("change", (event) => {

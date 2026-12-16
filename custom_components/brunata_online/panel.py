@@ -31,6 +31,7 @@ DEFAULT_PANEL_SETTINGS: dict[str, Any] = {
     "heatingBudget": 0.0,
     "reportPeriod": "week",
     "chartDays": 30,
+    "waterUnit": "m³",
 }
 
 
@@ -70,6 +71,7 @@ def normalize_panel_settings(value: Any) -> dict[str, Any]:
         "heatingBudget": price("heatingBudget"),
         "reportPeriod": report_period,
         "chartDays": chart_days,
+        "waterUnit": "L" if source.get("waterUnit") == "L" else "m³",
     }
 
 
