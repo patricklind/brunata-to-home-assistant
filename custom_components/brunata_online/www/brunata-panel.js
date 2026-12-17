@@ -315,10 +315,8 @@ class BrunataOnlinePanel extends HTMLElement {
         const [icon, color] = MEDIA[medium];
         const unit = selected[0].unit;
         const label = `${this._medium(medium)} (${displayQuantity(0, unit, this._settings.waterUnit).unit})`;
-        const deltas = selected
-          .map((meter) => this._delta(meter))
-          .filter((value) => value !== null);
-        const delta = deltas.length
+        const deltas = selected.map((meter) => this._delta(meter));
+        const delta = deltas.every((value) => value !== null)
           ? deltas.reduce((sum, value) => sum + value, 0)
           : null;
         return `<article class="metric" style="--accent:${color}">

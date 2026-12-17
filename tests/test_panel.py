@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from pathlib import Path
 import sys
 import types
@@ -79,6 +78,7 @@ class PanelPayloadTests(unittest.TestCase):
         }
         coordinator = types.SimpleNamespace(
             data={
+                "fetched_at": "2026-08-27T12:00:00+00:00",
                 "meters": [
                     {
                         "meter": meter,
@@ -97,7 +97,6 @@ class PanelPayloadTests(unittest.TestCase):
             },
             config_entry=types.SimpleNamespace(title="Hjem"),
             last_update_success=True,
-            last_update_success_time=datetime(2026, 8, 27, tzinfo=timezone.utc),
         )
         hass = types.SimpleNamespace(data={"brunata_online": {"entry-id": coordinator}})
 
@@ -106,6 +105,7 @@ class PanelPayloadTests(unittest.TestCase):
         reading = account["meters"][0]
 
         self.assertEqual(account["title"], "Hjem")
+        self.assertEqual(account["last_update"], "2026-08-27T12:00:00+00:00")
         self.assertEqual(reading["medium"], "cold_water")
         self.assertEqual(reading["unit"], "m³")
         self.assertEqual(reading["value"], 123.45)

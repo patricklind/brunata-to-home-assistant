@@ -144,7 +144,8 @@ def build_panel_payload(hass: HomeAssistant) -> dict[str, Any]:
                     "Brunata Online",
                 ),
                 "available": coordinator.last_update_success,
-                "last_update": (
+                "last_update": data.get("fetched_at")
+                or (
                     coordinator.last_update_success_time.isoformat()
                     if getattr(coordinator, "last_update_success_time", None)
                     else None

@@ -228,7 +228,7 @@ def api_get_json(
 
 
 def build_date_candidates(days_back: int = 14) -> list[str]:
-    """Try several date encodings. We keep the one with most non-null readings."""
+    """Try timestamp encodings accepted by the meter endpoint."""
     now_utc = datetime.now(timezone.utc)
     out: list[str] = []
     for offset in range(days_back, -1, -1):
@@ -236,7 +236,6 @@ def build_date_candidates(days_back: int = 14) -> list[str]:
         iso_day = d.isoformat()
         out.extend(
             [
-                iso_day,
                 f"{iso_day}T00:00:00Z",
                 f"{iso_day}T00:00:00.000Z",
                 f"{iso_day}T00:00:00+01:00",

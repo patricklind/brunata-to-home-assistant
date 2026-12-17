@@ -21,7 +21,7 @@
 
 `brunata_online` is a Home Assistant custom integration that authenticates against Brunata Online and creates water/heating meter sensors from `online.brunata.com`.
 
-Current integration release: **v1.0.43**. The integration declares Home
+Current integration release: **v1.0.44**. The integration declares Home
 Assistant **2024.6.0 or newer** as its minimum supported version.
 
 Compatibility checks cover Home Assistant **2026.12.2** and the previously
@@ -290,6 +290,8 @@ Output files:
 1. **Cannot connect / timeout**
 
    - Confirm DNS and outbound HTTPS from Home Assistant host/container.
+   - Meter requests use full timestamps. Date-only requests are omitted because
+     Brunata rejects them with HTTP 400.
    - A `No usable meter response from Brunata` setup error includes a summary
      such as `timeout: 15` or `HTTP 403: 14`. Include this summary and both the
      integration and Home Assistant versions when reporting a failure.
@@ -313,6 +315,9 @@ Output files:
 
 4. **No history/last N days values**
 
+   - Period values require an anchor covering the requested period and no
+     counter reset inside it. Aggregate period totals require history for every
+     active meter; a transmitter retired before the period contributes zero.
    - Press the panel's refresh button to request a new update from Brunata.
    - Completed history responses and existing cached data are retained when
      other requests time out; missing days are retried on the next update.

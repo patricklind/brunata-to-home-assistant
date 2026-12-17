@@ -285,10 +285,14 @@ def _history_window_stats(
             break
 
     if anchor is None:
-        anchor = parsed[0]
+        return None
 
     start_date, start_value = anchor
     if start_date >= end_date:
+        return None
+
+    window = [point for point in parsed if point[0] >= start_date]
+    if any(right[1] < left[1] for left, right in zip(window, window[1:])):
         return None
 
     delta = end_value - start_value
@@ -361,12 +365,27 @@ def _sum_window_deltas(
 ) -> float | None:
     total = 0.0
     count = 0
+    latest_date = max(
+        (
+            point_date
+            for row in rows
+            for point in _history_points_for_meter(coordinator_data, _row_key(row))
+            if (point_date := _history_point_effective_date(point)) is not None
+        ),
+        default=date.today(),
+    )
     for row in rows:
+        meter = row.get("meter") if isinstance(row.get("meter"), dict) else {}
+        dismounted = _parse_reading_datetime(meter.get("dismountedDate"))
+        if dismounted and dismounted.date() < latest_date - timedelta(days=window_days):
+            # A transmitter retired before the entire period contributes zero.
+            count += 1
+            continue
         meter_key = _row_key(row)
         points = _history_points_for_meter(coordinator_data, meter_key)
         stats = _history_window_stats(points, window_days)
         if not stats:
-            continue
+            return None
         total += float(stats["delta"])
         count += 1
     if count == 0:
