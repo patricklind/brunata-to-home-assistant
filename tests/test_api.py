@@ -11,7 +11,7 @@ import sys
 import types
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 ROOT = Path(__file__).parents[1]
 
@@ -90,6 +90,90 @@ class CredentialPostUrlTests(unittest.TestCase):
         for url in unsafe_urls:
             with self.subTest(url=url), self.assertRaises(api.BrunataAuthError):
                 api._validate_credential_post_url(url)
+
+
+class ApiRequestTests(unittest.IsolatedAsyncioTestCase):
+    """Verify token expiry recovery through real request control flow."""
+
+    class Response:
+        def __init__(self, status):
+            self.status = status
+
+        async def __aenter__(self):
+            await asyncio.sleep(0)
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        def raise_for_status(self):
+            if self.status == 401:
+                error = api.ClientResponseError.__new__(api.ClientResponseError)
+                error.status = 401
+                raise error
+
+        async def json(self):
+            return {"ok": True}
+
+    def client(self, always_unauthorized=False):
+        def get(url, **kwargs):
+            expired = kwargs["headers"]["Authorization"] == "Bearer old"
+            return self.Response(401 if expired or always_unauthorized else 200)
+
+        session = types.SimpleNamespace(get=Mock(side_effect=get))
+        client = api.BrunataOnlineClient("user", "password", session)
+        client._update_token_state(
+            {
+                "access_token": "old",
+                "expires_in": 3600,
+                "refresh_token": "refresh",
+                "refresh_token_expires_in": 7200,
+            }
+        )
+
+        async def refresh(token):
+            await asyncio.sleep(0)
+            return {
+                "access_token": "new",
+                "expires_in": 3600,
+                "refresh_token": "refresh",
+                "refresh_token_expires_in": 7200,
+            }
+
+        client._refresh_tokens = AsyncMock(side_effect=refresh)
+        return client, session
+
+    async def test_one_attempt_request_retries_after_token_refresh(self):
+        client, session = self.client()
+        self.assertEqual(
+            await client._api_get_json("/consumer", max_attempts=1), {"ok": True}
+        )
+        self.assertEqual(session.get.call_count, 2)
+        self.assertEqual(client._refresh_tokens.await_count, 1)
+
+    async def test_parallel_rejections_share_one_token_refresh(self):
+        client, session = self.client()
+        result = await asyncio.gather(
+            *(client._api_get_json("/consumer", max_attempts=1) for _ in range(4))
+        )
+        self.assertEqual(result, [{"ok": True}] * 4)
+        self.assertEqual(client._refresh_tokens.await_count, 1)
+
+    async def test_repeated_rejection_is_bounded_and_reports_auth_failure(self):
+        client, session = self.client(always_unauthorized=True)
+        with self.assertRaises(api.BrunataAuthError):
+            await client._api_get_json("/consumer", max_attempts=1)
+        self.assertEqual(session.get.call_count, 2)
+        self.assertEqual(client._refresh_tokens.await_count, 1)
+
+    def test_date_candidates_always_include_a_time(self):
+        for candidates in (
+            api.BrunataOnlineClient._build_date_candidates(),
+            debug_client.build_date_candidates(),
+        ):
+            self.assertTrue(candidates)
+            self.assertTrue(all("T" in value for value in candidates))
+            self.assertEqual(len(candidates), len(set(candidates)))
 
 
 class HistoryCacheTests(unittest.IsolatedAsyncioTestCase):

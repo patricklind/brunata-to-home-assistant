@@ -5,6 +5,29 @@ releases use `vX.Y.Z-beta.N` and are published as GitHub prereleases.
 
 ## Unreleased
 
+## 1.0.44 - 2026-12-17
+
+### Fixed
+
+- Stop sending date-only meter requests in the integration and standalone client;
+  the supplied diagnostics confirm that Brunata rejects them with HTTP 400.
+- After HTTP 401, renew the access token and retry the request once even when
+  normal transient retries are disabled. Repeated rejection remains an
+  authentication failure, and concurrent rejected requests share one renewal.
+- Require sufficient history for rolling period values and reject windows
+  containing a counter reset. Apply the same coverage rule to panel consumption.
+- Mark aggregate period totals and panel overview totals unknown when an active
+  meter lacks history. Retired transmitters outside the period contribute zero.
+- Display the panel's last-update time from the fetched payload; the integration's
+  base coordinator does not expose a successful-update timestamp itself.
+
+### Verification
+
+- Added regression cases for authentication recovery and concurrency, timestamp
+  candidates, short history, counter resets, incomplete aggregates, and retired
+  transmitters. Replayed the supplied diagnostic history against the corrected
+  period calculations; all seven meters retain valid 1/7/14/30-day calculations.
+
 ## 1.0.43 - 2026-12-16
 
 ### Fixed

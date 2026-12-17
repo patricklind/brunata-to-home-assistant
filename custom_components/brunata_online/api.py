@@ -507,10 +507,13 @@ class BrunataOnlineClient:
         last_error: Exception | None = None
         request_timeout = timeout or REQUEST_TIMEOUT
 
-        for attempt in range(1, max_attempts + 1):
+        attempt = 1
+        auth_retried = False
+        while attempt <= max_attempts:
+            request_token = self._token.access_token
             headers = {
                 **DEFAULT_HEADERS,
-                "Authorization": f"Bearer {self._token.access_token}",
+                "Authorization": f"Bearer {request_token}",
                 "Accept": "application/json, text/plain, */*",
             }
             try:
@@ -521,17 +524,26 @@ class BrunataOnlineClient:
                     return await resp.json()
             except ClientResponseError as err:
                 if err.status == 401:
-                    await self._ensure_access_token(force=True)
+                    if auth_retried:
+                        raise BrunataAuthError(
+                            "Brunata rejected the refreshed access token"
+                        ) from err
+                    await self._ensure_access_token(
+                        force=True, rejected_token=request_token
+                    )
+                    auth_retried = True
                     continue
                 if err.status in RETRYABLE_STATUS_CODES and attempt < max_attempts:
                     last_error = err
                     await asyncio.sleep(attempt)
+                    attempt += 1
                     continue
                 raise
             except (asyncio.TimeoutError, TimeoutError, ClientError) as err:
                 last_error = err
                 if attempt < max_attempts:
                     await asyncio.sleep(attempt)
+                    attempt += 1
                     continue
                 raise
 
@@ -539,9 +551,19 @@ class BrunataOnlineClient:
             raise last_error
         raise BrunataAuthError(f"Unexpected empty API response loop for {path}")
 
-    async def _ensure_access_token(self, force: bool = False) -> None:
+    async def _ensure_access_token(
+        self, force: bool = False, *, rejected_token: str | None = None
+    ) -> None:
         async with self._token_lock:
             now = time.time()
+            if (
+                force
+                and rejected_token is not None
+                and self._token.access_token != rejected_token
+                and self._token.access_valid(now)
+            ):
+                # Another concurrent request already renewed the rejected token.
+                return
             if not force and self._token.access_valid(now):
                 return
 
@@ -738,7 +760,7 @@ class BrunataOnlineClient:
         result: list[str] = []
         for day in anchor_days:
             iso_day = day.isoformat()
-            result.extend([f"{iso_day}T00:00:00Z", iso_day])
+            result.append(f"{iso_day}T00:00:00Z")
 
         # preserve order while removing duplicates
         return list(dict.fromkeys(result))

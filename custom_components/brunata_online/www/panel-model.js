@@ -45,6 +45,9 @@ export function periodPoints(history = [], periodDays = 30) {
 export function consumptionDelta(history = [], periodDays = 30) {
   const points = periodPoints(history, periodDays);
   if (points.length < 2) return null;
+  const cutoff = new Date(`${points.at(-1).date}T00:00:00Z`);
+  cutoff.setUTCDate(cutoff.getUTCDate() - periodDays);
+  if (points[0].date > cutoff.toISOString().slice(0, 10)) return null;
   if (
     points.some(
       (point, index) => index && point.value < points[index - 1].value,

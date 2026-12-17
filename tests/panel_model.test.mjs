@@ -142,3 +142,12 @@ test("litres convert water displays without changing canonical prices", () => {
   });
   assert.equal(unitPrice({ waterPrice: 10 }, "cold_water", "m³") * 1.25, 12.5);
 });
+
+test("short history does not become a complete monthly consumption", () => {
+  const history = [
+    { date: "2026-12-15", value: 10 },
+    { date: "2026-12-17", value: 12 },
+  ];
+  assert.equal(consumptionDelta(history, 30), null);
+  assert.equal(consumptionDelta(history, 1), 2);
+});

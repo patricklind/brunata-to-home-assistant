@@ -116,3 +116,28 @@ test("single reading is shown as insufficient history and litre option is select
   assert.match(panel._settingsView(), /name="waterUnit"/);
   assert.match(panel._settingsView(), /value="L" selected/);
 });
+
+test("overview does not sum only the meters with available history", async () => {
+  await import("../custom_components/brunata_online/www/brunata-panel.js");
+  const Panel = customElements.get("brunata-online-panel");
+  const panel = Object.create(Panel.prototype);
+  panel._settings = { period: 7, precision: 2, waterUnit: "m³" };
+  panel._hass = { language: "en" };
+  panel._t = (key) => key;
+  panel._medium = (medium) => medium;
+  panel._sparkline = () => "";
+  panel._reading = () => "";
+  const html = panel._overview([
+    {
+      medium: "cold_water",
+      unit: "m³",
+      history: [
+        { date: "2026-12-10", value: 10 },
+        { date: "2026-12-17", value: 13 },
+      ],
+    },
+    { medium: "cold_water", unit: "m³", history: [] },
+  ]);
+  assert.match(html, /<strong>–<\/strong>/);
+  assert.doesNotMatch(html, /<strong>3 m³<\/strong>/);
+});
