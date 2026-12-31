@@ -11,5 +11,6 @@ PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
+CONF_KWH_PER_UNIT = "kwh_per_unit"
 
 SCAN_INTERVAL = timedelta(hours=1)

@@ -223,6 +223,25 @@ For heating energy, use `sensor.brunata_heating_energy_total` when it is
 available. It is created only from physical `kWh` heat meters. Radiator
 allocation units are intentionally excluded because they are not energy.
 
+#### Estimated energy for radiator meters
+
+Radiator meters count allocation units. Brunata defines no fixed conversion to
+kWh, so the integration has no default. If you know the value for your building,
+enter **kWh per unit** under
+`Settings -> Devices & services -> Brunata Online -> Configure`:
+
+`kWh per unit = building's radiator heating in kWh / building's total units`
+
+Both figures relate to the whole building, not your home. The heating statement
+lists the total units. Its kWh figure can also include hot water and fixed
+shares, which must be left out; if they are not listed in kWh, the result is only
+as good as your estimate of that split.
+
+Each radiator meter then gets a **Heating energy (estimated)** sensor in kWh,
+which can be selected as a heat source in the Energy dashboard (Home Assistant
+2027.1 or newer). The unit sensors do not change. A new value only applies to
+later consumption. Clear the field to stop the estimate.
+
 ### Actions and report export
 
 - `brunata_online.refresh` requests an immediate coordinator refresh.

@@ -5,6 +5,12 @@ releases use `vX.Y.Z-beta.N` and are published as GitHub prereleases.
 
 ## Unreleased
 
+### Added
+
+- Optional **kWh per unit** setting for radiator meters. When it is set, each
+  radiator meter gets an estimated kWh sensor for the Energy dashboard. There is
+  no default, and existing unit sensors are unchanged.
+
 ### Verification
 
 - Added Home Assistant 2027.1.0b0 to the compatibility workflow alongside

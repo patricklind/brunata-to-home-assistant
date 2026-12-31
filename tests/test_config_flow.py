@@ -15,6 +15,7 @@ sys.modules.setdefault("homeassistant", homeassistant)
 
 voluptuous = types.ModuleType("voluptuous")
 voluptuous.Required = lambda value: value
+voluptuous.Optional = lambda value, **kwargs: value
 voluptuous.Schema = lambda value: value
 sys.modules.setdefault("voluptuous", voluptuous)
 
@@ -43,6 +44,8 @@ class _ConfigFlow:
 
 config_entries = types.ModuleType("homeassistant.config_entries")
 config_entries.ConfigFlow = _ConfigFlow
+config_entries.OptionsFlow = type("OptionsFlow", (), {})
+config_entries.ConfigEntry = object
 config_entries.CONN_CLASS_CLOUD_POLL = "cloud_poll"
 sys.modules["homeassistant.config_entries"] = config_entries
 
@@ -51,6 +54,15 @@ helpers = sys.modules.get(
 )
 helpers.__path__ = []
 sys.modules["homeassistant.helpers"] = helpers
+
+ha_core = sys.modules.setdefault(
+    "homeassistant.core", types.ModuleType("homeassistant.core")
+)
+ha_core.callback = lambda func: func
+
+selector = types.ModuleType("homeassistant.helpers.selector")
+sys.modules["homeassistant.helpers.selector"] = selector
+helpers.selector = selector
 
 aiohttp_client = types.ModuleType("homeassistant.helpers.aiohttp_client")
 aiohttp_client.async_get_clientsession = lambda hass: None

@@ -25,5 +25,19 @@
     "abort": {
       "already_configured": "This account is already configured."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Heating energy for radiator meters",
+        "description": "Radiator meters count units, not kWh, and Brunata publishes no fixed conversion. Only fill in this field if you know the value for your building. Each radiator meter then gets an estimated kWh sensor. Leave it empty to show units only.",
+        "data": {
+          "kwh_per_unit": "kWh per unit"
+        },
+        "data_description": {
+          "kwh_per_unit": "The building's radiator heating in kWh divided by its total number of units."
+        }
+      }
+    }
   }
 }

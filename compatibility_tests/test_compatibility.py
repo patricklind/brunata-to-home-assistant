@@ -53,6 +53,17 @@ class CoreCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(probatio.Invalid):
             result["data_schema"]({"username": "user@example.com"})
 
+    async def test_options_form_accepts_a_positive_factor_or_nothing(self):
+        flow = BrunataOnlineConfigFlow.async_get_options_flow(
+            SimpleNamespace(options={"kwh_per_unit": 2.0})
+        )
+        flow.hass = self.hass
+        schema = (await flow.async_step_init())["data_schema"]
+        self.assertEqual(schema({"kwh_per_unit": 1.25}), {"kwh_per_unit": 1.25})
+        self.assertEqual(schema({}), {})
+        with self.assertRaises(probatio.Invalid):
+            schema({"kwh_per_unit": 0})
+
     async def test_report_and_csv_actions_validate_and_respond(self):
         await async_setup_services(self.hass)
         response = await self.hass.services.async_call(
