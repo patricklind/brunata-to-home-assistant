@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ["2026.11.0b1", "2026.12.2"]
+        version: ["2026.11.0b1", "2026.12.2", "2027.1.0b0"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
