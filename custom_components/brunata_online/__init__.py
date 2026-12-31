@@ -6,6 +6,7 @@ import logging
 from inspect import signature
 from typing import Any
 
+from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -56,7 +57,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: BrunataConfigEntry) -> b
     await async_setup_services(hass)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Newer cores reload through OptionsFlowWithReload and reject a listener.
+    if not hasattr(config_entries, "OptionsFlowWithReload"):
+        entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
     return True
+
+
+async def _async_reload_entry(hass: HomeAssistant, entry: BrunataConfigEntry) -> None:
+    """Apply changed options on cores without OptionsFlowWithReload."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BrunataConfigEntry) -> bool:

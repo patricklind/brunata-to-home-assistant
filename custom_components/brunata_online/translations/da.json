@@ -25,5 +25,19 @@
     "abort": {
       "already_configured": "Denne konto er allerede konfigureret."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Varmeenergi for radiatormålere",
+        "description": "Radiatormålere tæller enheder, ikke kWh, og Brunata oplyser ingen fast omregning. Udfyld kun feltet, hvis du kender værdien for din ejendom. Så får hver radiatormåler en anslået kWh-sensor. Lad feltet være tomt for kun at vise enheder.",
+        "data": {
+          "kwh_per_unit": "kWh pr. enhed"
+        },
+        "data_description": {
+          "kwh_per_unit": "Ejendommens kWh til radiatorer divideret med ejendommens samlede enheder."
+        }
+      }
+    }
   }
 }

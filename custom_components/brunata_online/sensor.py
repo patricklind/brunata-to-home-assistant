@@ -11,14 +11,16 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import BrunataDataCoordinator
-from .const import DOMAIN
+from .const import CONF_KWH_PER_UNIT, DOMAIN
+from .heating import HeatingEnergyEstimate, parse_kwh_per_unit
 from .identity import aggregate_device_identifier, aggregate_unique_id
 from .number import parse_finite_number
 
@@ -174,6 +176,13 @@ def _supports_30d_consumption_sensor(row: dict[str, Any]) -> bool:
     if medium not in {"cold_water", "hot_water", "water", "heating"}:
         return False
     return unit in {"m³", "kWh", "units"}
+
+
+def _is_radiator_unit_row(row: dict[str, Any]) -> bool:
+    """Return whether a heating meter counts allocation units, not energy."""
+    meter = row.get("meter") if isinstance(row.get("meter"), dict) else {}
+    medium = _meter_medium_label(meter.get("meterType"), meter.get("allocationUnit"))
+    return _is_heating_medium(medium) and _unit_from_code(meter.get("unit")) == "units"
 
 
 def _row_key(row: dict[str, Any]) -> tuple[str, str, str, str]:
@@ -411,6 +420,7 @@ async def async_setup_entry(
     coordinator: BrunataDataCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     known_sensors: set[str] = set()
+    kwh_per_unit = parse_kwh_per_unit(entry.options.get(CONF_KWH_PER_UNIT))
 
     def _add_new_entities() -> None:
         meters = (coordinator.data or {}).get("meters") or []
@@ -431,6 +441,17 @@ async def async_setup_entry(
             ):
                 known_sensors.add(distributed_token)
                 new_entities.append(BrunataDistributedMeterSensor(coordinator, key))
+
+            estimate_token = f"{meter_id}|estimated_energy"
+            if (
+                kwh_per_unit is not None
+                and estimate_token not in known_sensors
+                and _is_radiator_unit_row(row)
+            ):
+                known_sensors.add(estimate_token)
+                new_entities.append(
+                    BrunataEstimatedHeatingEnergySensor(coordinator, key, kwh_per_unit)
+                )
 
             if _supports_30d_consumption_sensor(row):
                 for window_days in _consumption_windows_for_row(row):
@@ -690,6 +711,75 @@ class BrunataMeterSensor(CoordinatorEntity[BrunataDataCoordinator], SensorEntity
             name=self._device_name,
             serial_number=self._meter_serial,
         )
+
+
+class _HeatingEstimateStoredData(ExtraStoredData):
+    """Persist the accumulated estimate with the entity's restore state."""
+
+    def __init__(self, estimate: HeatingEnergyEstimate) -> None:
+        self._estimate = estimate
+
+    def as_dict(self) -> dict[str, Any]:
+        return self._estimate.as_dict()
+
+
+class BrunataEstimatedHeatingEnergySensor(BrunataMeterSensor, RestoreEntity):
+    """Estimated kWh for a radiator meter that counts allocation units."""
+
+    _attr_suggested_display_precision = 1
+
+    def __init__(
+        self,
+        coordinator: BrunataDataCoordinator,
+        meter_key: tuple[str, str, str, str],
+        kwh_per_unit: float,
+    ) -> None:
+        super().__init__(coordinator, meter_key)
+        self._attr_unique_id = f"{self._attr_unique_id}_estimated_energy"
+        self._attr_name = "Heating energy (estimated)"
+        self._kwh_per_unit = kwh_per_unit
+        self._estimate = HeatingEnergyEstimate()
+
+    async def async_added_to_hass(self) -> None:
+        """Continue from the saved total before using the current reading."""
+        await super().async_added_to_hass()
+        if (stored := await self.async_get_last_extra_data()) is not None:
+            self._estimate = HeatingEnergyEstimate.from_dict(stored.as_dict())
+        self._update_estimate()
+
+    def _update_estimate(self) -> None:
+        if self.available:
+            self._estimate.update(super().native_value, self._kwh_per_unit)
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._update_estimate()
+        super()._handle_coordinator_update()
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        return _HeatingEstimateStoredData(self._estimate)
+
+    @property
+    def native_value(self) -> float | None:
+        energy = self._estimate.energy
+        return None if energy is None else round(energy, 3)
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        return "kWh"
+
+    @property
+    def device_class(self) -> SensorDeviceClass:
+        return SensorDeviceClass.ENERGY
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "is_estimate": True,
+            "kwh_per_unit": self._kwh_per_unit,
+            "allocation_units": super().native_value,
+        }
 
 
 class BrunataDistributedMeterSensor(BrunataMeterSensor):

@@ -143,3 +143,75 @@ async def test_user_flow_validates_and_creates_entry(hass) -> None:
         await hass.async_block_till_done()
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["data"] == user_input
+
+
+async def test_kwh_per_unit_option_adds_estimated_energy(hass) -> None:
+    """The option creates kWh sensors, and a new factor keeps the total."""
+    payload = {
+        "meters": [
+            {
+                "meter": {
+                    "meterId": "radiator-1",
+                    "meterSequenceNo": "1",
+                    "meterNo": "44",
+                    "allocationUnit": "O",
+                    "unit": "1",
+                },
+                "reading": {"value": 100, "readingDate": "2026-08-28"},
+            }
+        ]
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Home",
+        data={"username": "user@example.com", "password": "secret"},
+        version=2,
+    )
+    entry.add_to_hass(hass)
+
+    def estimates():
+        return [
+            state
+            for state in hass.states.async_all("sensor")
+            if state.attributes.get("is_estimate")
+            and "kwh_per_unit" in state.attributes
+        ]
+
+    async def configure(options):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        await hass.config_entries.options.async_configure(result["flow_id"], options)
+        await hass.async_block_till_done()
+
+    with (
+        patch(
+            "custom_components.brunata_online.api.BrunataOnlineClient.async_fetch_data",
+            return_value=payload,
+        ),
+        patch(
+            "homeassistant.components.http.HomeAssistantHTTP.start",
+            return_value=None,
+        ),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert not estimates()
+
+        await configure({"kwh_per_unit": 2})
+        (state,) = estimates()
+        assert float(state.state) == 200
+        assert state.attributes["unit_of_measurement"] == "kWh"
+        assert state.attributes["device_class"] == "energy"
+        assert state.attributes["state_class"] == "total_increasing"
+
+        await configure({"kwh_per_unit": 3})
+        (state,) = estimates()
+        assert float(state.state) == 200
+        payload["meters"][0]["reading"]["value"] = 110
+        await hass.data[DOMAIN][entry.entry_id].async_refresh()
+        await hass.async_block_till_done()
+        assert float(estimates()[0].state) == 230
+
+        await configure({})
+        assert entry.options == {}
+        assert not [s for s in estimates() if s.state != "unavailable"]
+    await hass.async_stop()
