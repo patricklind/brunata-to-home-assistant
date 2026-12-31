@@ -24,8 +24,8 @@
 Current integration release: **v1.0.44**. The integration declares Home
 Assistant **2024.6.0 or newer** as its minimum supported version.
 
-Compatibility checks cover Home Assistant **2026.12.2** and the previously
-supported **2026.11.0b1** on Python **3.14**:
+Compatibility checks cover Home Assistant **2027.1.0b0** (beta), **2026.12.2**,
+and **2026.11.0b1** on Python **3.14**:
 configuration forms, panel WebSocket validation and administrator access,
 report/CSV actions, energy sensor totals, coordinator entry association, and static
 asset registration. These checks run directly against each pinned core. Full
