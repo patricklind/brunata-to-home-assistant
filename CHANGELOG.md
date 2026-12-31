@@ -5,6 +5,8 @@ releases use `vX.Y.Z-beta.N` and are published as GitHub prereleases.
 
 ## Unreleased
 
+## 1.0.45 - 2026-12-31
+
 ### Added
 
 - Optional **kWh per unit** setting for radiator meters. When it is set, each
@@ -14,7 +16,9 @@ releases use `vX.Y.Z-beta.N` and are published as GitHub prereleases.
 ### Verification
 
 - Added Home Assistant 2027.1.0b0 to the compatibility workflow alongside
-  2026.12.2 and 2026.11.0b1. No integration changes were needed.
+  2026.12.2 and 2026.11.0b1. Existing features needed no changes for it.
+- Added regression cases for the kWh estimate: changed factors, meter resets,
+  missing readings, restored totals, and the options form.
 
 ## 1.0.44 - 2026-12-17
 

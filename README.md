@@ -21,7 +21,7 @@
 
 `brunata_online` is a Home Assistant custom integration that authenticates against Brunata Online and creates water/heating meter sensors from `online.brunata.com`.
 
-Current integration release: **v1.0.44**. The integration declares Home
+Current integration release: **v1.0.45**. The integration declares Home
 Assistant **2024.6.0 or newer** as its minimum supported version.
 
 Compatibility checks cover Home Assistant **2027.1.0b0** (beta), **2026.12.2**,
